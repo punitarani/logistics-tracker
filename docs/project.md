@@ -16,10 +16,12 @@ Fetch and process data from two sources for the same shipment:
 - Auto-generate temperature excursion events in status history
 
 ### 3. Data Storage
-Store normalized data in SQLite with four tables:
-- `shipments`: Core shipment info (origin, destination, status, device id)
+Store normalized data in SQLite with six tables:
+- `shipment`: Core shipment info (origin, destination, status)
 - `shipment_configs`: Per-shipment temperature thresholds (min/max °C)
-- `status_events`: Unified events (tracking updates + temperature excursions)
+- `events`: Unified events (carrier tracking updates + temperature excursions)
+- `sensor`: Registered IoT devices (OnAsset Sentry, etc.)
+- `sensor_shipments`: History of sensor-to-shipment associations
 - `sensor_readings`: Raw sensor data (temperature, humidity, GPS, timestamp)
 
 ### 4. REST API
@@ -42,9 +44,9 @@ Expose endpoint `GET /api/shipments/:trackingId` that returns:
 
 ### Database Schema
 
-- Shipments (`shipments`)
+- Shipment (`shipment`)
   - Unique tracking ID (FedEx tracking number) used as the primary identifier
-  - Optional OnAsset device ID that links to the IoT sensor in the package
+  - Optional current sensor ID that is attached to this shipment now (historical associations are tracked separately)
   - Origin and destination as human-readable text (city/state/country or free-form)
   - Current shipment status text (e.g., In transit, Delivered, Exception)
   - Created/updated timestamps
@@ -55,7 +57,7 @@ Expose endpoint `GET /api/shipments/:trackingId` that returns:
   - Maximum allowed temperature in Celsius
   - Created/updated timestamps
 
-- Status events (`status_events`)
+- Events (`events`)
   - Auto-generated numeric ID
   - The related shipment’s tracking ID
   - Event type: tracking update or temperature excursion (excursions are based on `shipment_configs` thresholds)
@@ -65,9 +67,20 @@ Expose endpoint `GET /api/shipments/:trackingId` that returns:
   - Location as free text (e.g., Memphis, TN, US); optional latitude/longitude
   - When the event occurred (timestamp from source) and when it was recorded
 
+- Sensor (`sensor`)
+  - Unique sensor ID (OnAsset device ID)
+  - Optional label for human-friendly identification
+  - Created/updated timestamps
+
 - Sensor readings (`sensor_readings`)
   - Auto-generated numeric ID
-  - The related shipment’s tracking ID
+  - Sensor ID that produced the reading
+  - Optional related shipment tracking ID if known at ingestion time
   - Temperature in Celsius and humidity percent
   - Optional latitude/longitude from the device’s GPS
   - When the reading was captured by the device and when it was stored
+
+- Sensor to shipment associations (`sensor_shipments`)
+  - Records that a sensor was attached to a specific shipment
+  - Tracks when association started and when it ended (if removed)
+  - Enables a sensor to be linked to one or multiple shipments over time

@@ -1,10 +1,11 @@
-import { defineConfig } from 'drizzle-kit';
-import * as schema from './src/db/schema';
+import { defineConfig } from "drizzle-kit";
+import { DATABASE_URL } from "./src/env";
 
 export default defineConfig({
-  dialect: 'sqlite',
-  schema,
-  out: './migrations',
-  strict: true,
-  verbose: true,
+  out: "./migrations",
+  schema: "./src/db/schema",
+  dialect: "sqlite",
+  dbCredentials: {
+    url: DATABASE_URL,
+  },
 });

@@ -1,0 +1,79 @@
+CREATE TABLE `events` (
+	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	`tracking_id` text NOT NULL,
+	`event_type` text,
+	`source` text,
+	`status_code` text,
+	`title` text,
+	`description` text,
+	`location` text,
+	`latitude` real,
+	`longitude` real,
+	`occurred_at` integer,
+	`created_at` integer,
+	FOREIGN KEY (`tracking_id`) REFERENCES `shipment`(`tracking_id`) ON UPDATE no action ON DELETE no action
+);
+--> statement-breakpoint
+CREATE INDEX `events_tracking_idx` ON `events` (`tracking_id`);--> statement-breakpoint
+CREATE INDEX `events_type_idx` ON `events` (`event_type`);--> statement-breakpoint
+CREATE INDEX `events_occurred_at_idx` ON `events` (`occurred_at`);--> statement-breakpoint
+CREATE INDEX `events_tracking_occurred_at_idx` ON `events` (`tracking_id`,`occurred_at`);--> statement-breakpoint
+CREATE INDEX `events_tracking_event_occurred_at_idx` ON `events` (`tracking_id`,`event_type`,`occurred_at`);--> statement-breakpoint
+CREATE TABLE `sensor` (
+	`id` text PRIMARY KEY NOT NULL,
+	`label` text,
+	`created_at` integer,
+	`updated_at` integer
+);
+--> statement-breakpoint
+CREATE INDEX `sensor_updated_at_idx` ON `sensor` (`updated_at`);--> statement-breakpoint
+CREATE TABLE `sensor_readings` (
+	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	`sensor_id` text NOT NULL,
+	`tracking_id` text,
+	`temperature_c` real,
+	`humidity_percent` real,
+	`latitude` real,
+	`longitude` real,
+	`captured_at` integer,
+	`created_at` integer,
+	FOREIGN KEY (`sensor_id`) REFERENCES `sensor`(`id`) ON UPDATE no action ON DELETE no action,
+	FOREIGN KEY (`tracking_id`) REFERENCES `shipment`(`tracking_id`) ON UPDATE no action ON DELETE no action
+);
+--> statement-breakpoint
+CREATE INDEX `sensor_readings_sensor_idx` ON `sensor_readings` (`sensor_id`);--> statement-breakpoint
+CREATE INDEX `sensor_readings_tracking_idx` ON `sensor_readings` (`tracking_id`);--> statement-breakpoint
+CREATE INDEX `sensor_readings_captured_at_idx` ON `sensor_readings` (`captured_at`);--> statement-breakpoint
+CREATE TABLE `sensor_shipments` (
+	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	`sensor_id` text NOT NULL,
+	`tracking_id` text NOT NULL,
+	FOREIGN KEY (`sensor_id`) REFERENCES `sensor`(`id`) ON UPDATE no action ON DELETE no action,
+	FOREIGN KEY (`tracking_id`) REFERENCES `shipment`(`tracking_id`) ON UPDATE no action ON DELETE no action
+);
+--> statement-breakpoint
+CREATE INDEX `sensor_shipments_sensor_idx` ON `sensor_shipments` (`sensor_id`);--> statement-breakpoint
+CREATE INDEX `sensor_shipments_tracking_idx` ON `sensor_shipments` (`tracking_id`);--> statement-breakpoint
+CREATE UNIQUE INDEX `sensor_shipments_unique` ON `sensor_shipments` (`sensor_id`,`tracking_id`);--> statement-breakpoint
+CREATE TABLE `shipment` (
+	`tracking_id` text PRIMARY KEY NOT NULL,
+	`origin` text,
+	`destination` text,
+	`current_status` text,
+	`created_at` integer,
+	`updated_at` integer
+);
+--> statement-breakpoint
+CREATE INDEX `shipment_updated_at_idx` ON `shipment` (`updated_at`);--> statement-breakpoint
+CREATE INDEX `shipment_status_idx` ON `shipment` (`current_status`);--> statement-breakpoint
+CREATE TABLE `shipment_configs` (
+	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	`tracking_id` text NOT NULL,
+	`temp_min_c` integer,
+	`temp_max_c` integer,
+	`created_at` integer,
+	`updated_at` integer,
+	FOREIGN KEY (`tracking_id`) REFERENCES `shipment`(`tracking_id`) ON UPDATE no action ON DELETE no action
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX `shipment_configs_tracking_unique` ON `shipment_configs` (`tracking_id`);

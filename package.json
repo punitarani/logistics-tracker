@@ -1,0 +1,27 @@
+{
+  "name": "logistics-tracker",
+  "scripts": {
+    "dev": "bun run --hot src/index.ts",
+    "build": "swc src -d dist --copy-files --out-file-extension .mjs",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist",
+    "format": "biome format --write src scripts",
+    "lint": "biome check --write --unsafe src",
+    "db:generate": "drizzle-kit generate --config=drizzle.config.ts",
+    "db:migrate": "drizzle-kit migrate --config=drizzle.config.ts",
+    "db:studio": "drizzle-kit studio --config=drizzle.config.ts"
+  },
+  "dependencies": {
+    "dotenv": "^17.2.1",
+    "drizzle-orm": "^0.44.4",
+    "hono": "^4.9.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.2.0",
+    "@libsql/client": "^0.15.11",
+    "@swc/cli": "^0.7.8",
+    "@swc/core": "^1.13.3",
+    "@types/bun": "latest",
+    "drizzle-kit": "^0.31.4"
+  }
+}

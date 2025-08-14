@@ -231,6 +231,8 @@ export class SensorManager {
     sensorId: string,
   ): Promise<void> {
     const now = Math.floor(Date.now() / 1000);
+    const linkedTrackingIds = new Set<string>();
+
     for (const report of reports) {
       // Get associated tracking ID if sensor is linked to a shipment
       const sensorShipment = await db
@@ -277,9 +279,28 @@ export class SensorManager {
               deviceType: readingData.deviceType,
             },
           });
+        // Track shipments that have new data for alert checking
+        if (trackingId) {
+          linkedTrackingIds.add(trackingId);
+        }
       } catch (error) {
         // Log error but continue processing other readings
         console.error(`Failed to store reading ${report.reportId}:`, error);
+      }
+    }
+
+    // Trigger alert checks for any shipments that received new sensor data
+    for (const trackingId of linkedTrackingIds) {
+      try {
+        // Import ShipmentManager dynamically to avoid circular dependency
+        const { ShipmentManager } = await import("./shipment");
+        const shipmentManager = new ShipmentManager();
+        await shipmentManager.checkAndTriggerAlerts(trackingId);
+      } catch (error) {
+        console.error(
+          `Failed to check alerts for shipment ${trackingId}:`,
+          error,
+        );
       }
     }
 

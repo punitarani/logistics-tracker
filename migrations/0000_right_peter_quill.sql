@@ -83,6 +83,12 @@ CREATE TABLE `shipment_configs` (
 	`tracking_id` text NOT NULL,
 	`temp_min_c` integer,
 	`temp_max_c` integer,
+	`humidity_min_percent` integer,
+	`humidity_max_percent` integer,
+	`temp_high_triggered` integer DEFAULT false,
+	`temp_low_triggered` integer DEFAULT false,
+	`humidity_high_triggered` integer DEFAULT false,
+	`humidity_low_triggered` integer DEFAULT false,
 	`created_at` integer,
 	`updated_at` integer,
 	FOREIGN KEY (`tracking_id`) REFERENCES `shipment`(`tracking_id`) ON UPDATE no action ON DELETE no action

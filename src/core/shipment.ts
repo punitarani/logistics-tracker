@@ -1,7 +1,12 @@
-import { eq } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db/client";
-import type { NewEvent, NewShipment, Shipment } from "@/db/schema";
-import { events, shipment } from "@/db/schema";
+import type {
+  NewEvent,
+  NewShipment,
+  Shipment,
+  ShipmentConfig,
+} from "@/db/schema";
+import { events, sensorReadings, shipment, shipmentConfigs } from "@/db/schema";
 import { FEDEX_CLIENT_ID, FEDEX_CLIENT_SECRET } from "@/env";
 import { SensorManager } from "./sensor";
 import type { FedExTrackingResponse } from "./types";
@@ -196,6 +201,288 @@ export class ShipmentManager {
         message: errorMsg,
       };
     }
+  }
+
+  async createAlert(
+    trackingId: string,
+    tempMinC?: number,
+    tempMaxC?: number,
+    humidityMinPercent?: number,
+    humidityMaxPercent?: number,
+  ): Promise<{ success: boolean; message: string }> {
+    try {
+      // Verify shipment exists
+      const shipmentExists = await db
+        .select()
+        .from(shipment)
+        .where(eq(shipment.trackingId, trackingId))
+        .limit(1);
+
+      if (shipmentExists.length === 0) {
+        return {
+          success: false,
+          message: `Shipment ${trackingId} not found. Track the shipment first.`,
+        };
+      }
+
+      const now = Math.floor(Date.now() / 1000);
+
+      // Create or update shipment config with alert thresholds
+      await db
+        .insert(shipmentConfigs)
+        .values({
+          trackingId,
+          tempMinC,
+          tempMaxC,
+          humidityMinPercent,
+          humidityMaxPercent,
+          // Reset all alert states when configuring
+          tempHighTriggered: false,
+          tempLowTriggered: false,
+          humidityHighTriggered: false,
+          humidityLowTriggered: false,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: shipmentConfigs.trackingId,
+          set: {
+            tempMinC,
+            tempMaxC,
+            humidityMinPercent,
+            humidityMaxPercent,
+            // Reset alert states when reconfiguring
+            tempHighTriggered: false,
+            tempLowTriggered: false,
+            humidityHighTriggered: false,
+            humidityLowTriggered: false,
+            updatedAt: now,
+          },
+        });
+
+      // Check existing sensor data for immediate alerts
+      await this.checkAndTriggerAlerts(trackingId);
+
+      return {
+        success: true,
+        message: `Alert thresholds configured successfully`,
+      };
+    } catch (error) {
+      const errorMsg = `Failed to create alert: ${
+        error instanceof Error ? error.message : "Unknown error"
+      }`;
+      console.error(errorMsg);
+      return {
+        success: false,
+        message: errorMsg,
+      };
+    }
+  }
+
+  async checkAndTriggerAlerts(trackingId: string): Promise<void> {
+    // Get shipment config with alert thresholds
+    const config = await db
+      .select()
+      .from(shipmentConfigs)
+      .where(eq(shipmentConfigs.trackingId, trackingId))
+      .limit(1);
+
+    if (config.length === 0) return;
+
+    const shipmentConfig = config[0];
+
+    // Get recent sensor reading (most recent one)
+    const recentReading = await db
+      .select()
+      .from(sensorReadings)
+      .where(
+        and(
+          eq(sensorReadings.trackingId, trackingId),
+          gt(sensorReadings.capturedAt, shipmentConfig.updatedAt), // Only check readings after config was last updated
+        ),
+      )
+      .orderBy(sensorReadings.capturedAt)
+      .limit(1);
+
+    if (recentReading.length === 0) return;
+
+    const reading = recentReading[0];
+    await this.processAlertsForReading(shipmentConfig, reading);
+  }
+
+  private async processAlertsForReading(
+    config: ShipmentConfig,
+    reading: {
+      temperatureC: number | null;
+      humidityPercent: number | null;
+      capturedAt: number | null;
+    },
+  ): Promise<void> {
+    const now = Math.floor(Date.now() / 1000);
+    const updates: Partial<ShipmentConfig> = { updatedAt: now };
+
+    // Early return if capturedAt is null
+    if (reading.capturedAt === null) return;
+
+    const capturedAt = reading.capturedAt;
+
+    // Check temperature high
+    if (config.tempMaxC !== null && reading.temperatureC !== null) {
+      if (reading.temperatureC > config.tempMaxC && !config.tempHighTriggered) {
+        await this.createAlertEvent(
+          config.trackingId,
+          "alert_triggered",
+          "High Temperature",
+          `Temperature exceeded ${config.tempMaxC}°C. Current: ${reading.temperatureC}°C`,
+          capturedAt,
+        );
+        updates.tempHighTriggered = true;
+      } else if (
+        reading.temperatureC <= config.tempMaxC &&
+        config.tempHighTriggered
+      ) {
+        await this.createAlertEvent(
+          config.trackingId,
+          "alert_recovered",
+          "High Temperature Recovered",
+          `Temperature returned to normal range. Current: ${reading.temperatureC}°C`,
+          capturedAt,
+        );
+        updates.tempHighTriggered = false;
+      }
+    }
+
+    // Check temperature low
+    if (config.tempMinC !== null && reading.temperatureC !== null) {
+      if (reading.temperatureC < config.tempMinC && !config.tempLowTriggered) {
+        await this.createAlertEvent(
+          config.trackingId,
+          "alert_triggered",
+          "Low Temperature",
+          `Temperature fell below ${config.tempMinC}°C. Current: ${reading.temperatureC}°C`,
+          capturedAt,
+        );
+        updates.tempLowTriggered = true;
+      } else if (
+        reading.temperatureC >= config.tempMinC &&
+        config.tempLowTriggered
+      ) {
+        await this.createAlertEvent(
+          config.trackingId,
+          "alert_recovered",
+          "Low Temperature Recovered",
+          `Temperature returned to normal range. Current: ${reading.temperatureC}°C`,
+          capturedAt,
+        );
+        updates.tempLowTriggered = false;
+      }
+    }
+
+    // Check humidity high
+    if (
+      config.humidityMaxPercent !== null &&
+      reading.humidityPercent !== null
+    ) {
+      if (
+        reading.humidityPercent > config.humidityMaxPercent &&
+        !config.humidityHighTriggered
+      ) {
+        await this.createAlertEvent(
+          config.trackingId,
+          "alert_triggered",
+          "High Humidity",
+          `Humidity exceeded ${config.humidityMaxPercent}%. Current: ${reading.humidityPercent}%`,
+          capturedAt,
+        );
+        updates.humidityHighTriggered = true;
+      } else if (
+        reading.humidityPercent <= config.humidityMaxPercent &&
+        config.humidityHighTriggered
+      ) {
+        await this.createAlertEvent(
+          config.trackingId,
+          "alert_recovered",
+          "High Humidity Recovered",
+          `Humidity returned to normal range. Current: ${reading.humidityPercent}%`,
+          capturedAt,
+        );
+        updates.humidityHighTriggered = false;
+      }
+    }
+
+    // Check humidity low
+    if (
+      config.humidityMinPercent !== null &&
+      reading.humidityPercent !== null
+    ) {
+      if (
+        reading.humidityPercent < config.humidityMinPercent &&
+        !config.humidityLowTriggered
+      ) {
+        await this.createAlertEvent(
+          config.trackingId,
+          "alert_triggered",
+          "Low Humidity",
+          `Humidity fell below ${config.humidityMinPercent}%. Current: ${reading.humidityPercent}%`,
+          capturedAt,
+        );
+        updates.humidityLowTriggered = true;
+      } else if (
+        reading.humidityPercent >= config.humidityMinPercent &&
+        config.humidityLowTriggered
+      ) {
+        await this.createAlertEvent(
+          config.trackingId,
+          "alert_recovered",
+          "Low Humidity Recovered",
+          `Humidity returned to normal range. Current: ${reading.humidityPercent}%`,
+          capturedAt,
+        );
+        updates.humidityLowTriggered = false;
+      }
+    }
+
+    // Update config with new alert states if any changed
+    if (Object.keys(updates).length > 1) {
+      // More than just updatedAt
+      await db
+        .update(shipmentConfigs)
+        .set(updates)
+        .where(eq(shipmentConfigs.id, config.id));
+    }
+  }
+
+  private async createAlertEvent(
+    trackingId: string,
+    eventType: "alert_triggered" | "alert_recovered",
+    title: string,
+    description: string,
+    occurredAt: number,
+  ): Promise<void> {
+    const now = Math.floor(Date.now() / 1000);
+
+    const eventData: NewEvent = {
+      trackingId,
+      eventType,
+      source: "system",
+      statusCode: eventType,
+      title,
+      description,
+      occurredAt,
+      createdAt: now,
+    };
+
+    await db
+      .insert(events)
+      .values(eventData)
+      .onConflictDoUpdate({
+        target: [events.trackingId, events.occurredAt, events.source],
+        set: {
+          statusCode: eventData.statusCode,
+          title: eventData.title,
+          description: eventData.description,
+        },
+      });
   }
 
   private async storeFedExData(

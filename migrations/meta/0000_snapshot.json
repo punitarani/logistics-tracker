@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "08b1ae13-4c7c-4128-8724-a0edf36919f3",
+  "id": "6324604a-e467-4cd3-85c8-acb10b11cf37",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "events": {
@@ -583,6 +583,52 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "humidity_min_percent": {
+          "name": "humidity_min_percent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "humidity_max_percent": {
+          "name": "humidity_max_percent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "temp_high_triggered": {
+          "name": "temp_high_triggered",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false,
+          "default": false
+        },
+        "temp_low_triggered": {
+          "name": "temp_low_triggered",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false,
+          "default": false
+        },
+        "humidity_high_triggered": {
+          "name": "humidity_high_triggered",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false,
+          "default": false
+        },
+        "humidity_low_triggered": {
+          "name": "humidity_low_triggered",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false,
+          "default": false
         },
         "created_at": {
           "name": "created_at",

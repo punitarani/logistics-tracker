@@ -1,6 +1,7 @@
 {
   "name": "logistics-tracker",
   "scripts": {
+    "track": "bun scripts/track.ts",
     "dev": "bun run --hot src/index.ts",
     "build": "swc src -d dist --copy-files --out-file-extension .mjs",
     "typecheck": "tsc --noEmit",

@@ -8,7 +8,12 @@ import {
 } from "drizzle-orm/sqlite-core";
 import { shipment } from "./shipments";
 
-export const eventTypes = ["tracking", "excursion"] as const;
+export const eventTypes = [
+  "tracking",
+  "excursion",
+  "alert_triggered",
+  "alert_recovered",
+] as const;
 export const eventSources = ["fedex", "sensor", "system"] as const;
 
 export const events = sqliteTable(

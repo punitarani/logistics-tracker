@@ -35,6 +35,21 @@ export const shipmentConfigs = sqliteTable(
       .references(() => shipment.trackingId),
     tempMinC: integer("temp_min_c"),
     tempMaxC: integer("temp_max_c"),
+    humidityMinPercent: integer("humidity_min_percent"),
+    humidityMaxPercent: integer("humidity_max_percent"),
+    // Track which alerts are currently triggered to prevent spam
+    tempHighTriggered: integer("temp_high_triggered", {
+      mode: "boolean",
+    }).default(false),
+    tempLowTriggered: integer("temp_low_triggered", {
+      mode: "boolean",
+    }).default(false),
+    humidityHighTriggered: integer("humidity_high_triggered", {
+      mode: "boolean",
+    }).default(false),
+    humidityLowTriggered: integer("humidity_low_triggered", {
+      mode: "boolean",
+    }).default(false),
     createdAt: integer("created_at"),
     updatedAt: integer("updated_at"),
   },

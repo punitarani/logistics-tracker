@@ -4,6 +4,7 @@ import {
   real,
   sqliteTable,
   text,
+  uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import { shipment } from "./shipments";
 
@@ -40,6 +41,11 @@ export const events = sqliteTable(
       table.trackingId,
       table.eventType,
       table.occurredAt,
+    ),
+    uniqueIndex("events_tracking_occurred_source_unique").on(
+      table.trackingId,
+      table.occurredAt,
+      table.source,
     ),
   ],
 );

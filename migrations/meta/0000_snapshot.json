@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "bb7b6176-eec4-412b-abe9-104ba6f74293",
+  "id": "08b1ae13-4c7c-4128-8724-a0edf36919f3",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "events": {
@@ -130,6 +130,15 @@
             "occurred_at"
           ],
           "isUnique": false
+        },
+        "events_tracking_occurred_source_unique": {
+          "name": "events_tracking_occurred_source_unique",
+          "columns": [
+            "tracking_id",
+            "occurred_at",
+            "source"
+          ],
+          "isUnique": true
         }
       },
       "foreignKeys": {
@@ -221,6 +230,20 @@
           "notNull": false,
           "autoincrement": false
         },
+        "report_id": {
+          "name": "report_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "raw_data": {
+          "name": "raw_data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "temperature_c": {
           "name": "temperature_c",
           "type": "real",
@@ -245,6 +268,34 @@
         "longitude": {
           "name": "longitude",
           "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "battery_percent": {
+          "name": "battery_percent",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "pressure": {
+          "name": "pressure",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "signal_quality": {
+          "name": "signal_quality",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "device_type": {
+          "name": "device_type",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -285,6 +336,13 @@
             "captured_at"
           ],
           "isUnique": false
+        },
+        "sensor_readings_report_unique": {
+          "name": "sensor_readings_report_unique",
+          "columns": [
+            "report_id"
+          ],
+          "isUnique": true
         }
       },
       "foreignKeys": {

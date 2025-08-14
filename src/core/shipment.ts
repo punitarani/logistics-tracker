@@ -3,6 +3,7 @@ import { db } from "@/db/client";
 import type { NewEvent, NewShipment, Shipment } from "@/db/schema";
 import { events, shipment } from "@/db/schema";
 import { FEDEX_CLIENT_ID, FEDEX_CLIENT_SECRET } from "@/env";
+import { SensorManager } from "./sensor";
 import type { FedExTrackingResponse } from "./types";
 
 interface FedExToken {
@@ -19,6 +20,7 @@ export class ShipmentManager {
 
   private cachedToken: FedExToken | null = null;
   private tokenExpiresAt: number = 0;
+  private sensorManager = new SensorManager();
 
   private async getAccessToken(): Promise<string> {
     // Check if we have a cached token that's still valid (with 5 minute buffer)
@@ -89,6 +91,7 @@ export class ShipmentManager {
         Authorization: `Bearer ${accessToken}`,
       },
       body: JSON.stringify({
+        includeDetailedScans: true,
         trackingInfo: [
           {
             trackingNumberInfo: {
@@ -154,6 +157,47 @@ export class ShipmentManager {
     return { updated, errors };
   }
 
+  async addSensor(
+    trackingId: string,
+    sensorId: string,
+  ): Promise<{ success: boolean; message: string }> {
+    try {
+      // Ensure shipment exists in database
+      const shipmentExists = await db
+        .select()
+        .from(shipment)
+        .where(eq(shipment.trackingId, trackingId))
+        .limit(1);
+
+      if (shipmentExists.length === 0) {
+        return {
+          success: false,
+          message: `Shipment ${trackingId} not found. Track the shipment first.`,
+        };
+      }
+
+      // Track the sensor (ensures it exists and has recent data)
+      await this.sensorManager.trackSensor(sensorId);
+
+      // Link sensor to shipment
+      await this.sensorManager.linkSensorToShipment(sensorId, trackingId);
+
+      return {
+        success: true,
+        message: `Successfully linked sensor ${sensorId} to shipment ${trackingId}`,
+      };
+    } catch (error) {
+      const errorMsg = `Failed to add sensor ${sensorId} to shipment ${trackingId}: ${
+        error instanceof Error ? error.message : "Unknown error"
+      }`;
+      console.error(errorMsg);
+      return {
+        success: false,
+        message: errorMsg,
+      };
+    }
+  }
+
   private async storeFedExData(
     fedexData: FedExTrackingResponse,
     trackingNumber: string,
@@ -206,11 +250,20 @@ export class ShipmentManager {
         createdAt: now,
       };
 
-      try {
-        await db.insert(events).values(eventData);
-      } catch (_error) {
-        // Ignore duplicates
-      }
+      await db
+        .insert(events)
+        .values(eventData)
+        .onConflictDoUpdate({
+          target: [events.trackingId, events.occurredAt, events.source],
+          set: {
+            statusCode: eventData.statusCode,
+            title: eventData.title,
+            description: eventData.description,
+            location: eventData.location,
+            latitude: eventData.latitude,
+            longitude: eventData.longitude,
+          },
+        });
     }
   }
 }

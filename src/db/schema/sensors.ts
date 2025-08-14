@@ -44,15 +44,22 @@ export const sensorReadings = sqliteTable(
     sensorId: text("sensor_id")
       .notNull()
       .references(() => sensor.id),
-    trackingId: text("tracking_id").references(() => shipment.trackingId), // optional to support readings before association is known
+    trackingId: text("tracking_id").references(() => shipment.trackingId),
+    reportId: text("report_id").notNull(),
+    rawData: text("raw_data", { mode: "json" }),
     temperatureC: real("temperature_c"),
     humidityPercent: real("humidity_percent"),
     latitude: real("latitude"),
     longitude: real("longitude"),
+    batteryPercent: integer("battery_percent"),
+    pressure: real("pressure"),
+    signalQuality: integer("signal_quality"),
+    deviceType: text("device_type"),
     capturedAt: integer("captured_at"),
     createdAt: integer("created_at"),
   },
   (table) => [
+    unique("sensor_readings_report_unique").on(table.reportId),
     index("sensor_readings_sensor_idx").on(table.sensorId),
     index("sensor_readings_tracking_idx").on(table.trackingId),
     index("sensor_readings_captured_at_idx").on(table.capturedAt),

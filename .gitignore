@@ -5,3 +5,5 @@ dist/
 # project
 .env
 data/
+!data/.keep
+*.md

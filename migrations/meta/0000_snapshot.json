@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "fae8e6ae-f8ae-4e40-99b6-1d820c80ca95",
+  "id": "bb7b6176-eec4-412b-abe9-104ba6f74293",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "events": {
@@ -410,15 +410,15 @@
           "notNull": true,
           "autoincrement": false
         },
-        "origin": {
-          "name": "origin",
+        "origin_address": {
+          "name": "origin_address",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
         },
-        "destination": {
-          "name": "destination",
+        "destination_address": {
+          "name": "destination_address",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -427,6 +427,27 @@
         "current_status": {
           "name": "current_status",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "service_type": {
+          "name": "service_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "carrier_code": {
+          "name": "carrier_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "is_delivered": {
+          "name": "is_delivered",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -458,6 +479,13 @@
           "name": "shipment_status_idx",
           "columns": [
             "current_status"
+          ],
+          "isUnique": false
+        },
+        "shipment_delivered_idx": {
+          "name": "shipment_delivered_idx",
+          "columns": [
+            "is_delivered"
           ],
           "isUnique": false
         }

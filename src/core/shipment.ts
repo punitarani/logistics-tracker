@@ -1,9 +1,9 @@
+import { eq } from "drizzle-orm";
+import { db } from "@/db/client";
+import type { NewEvent, NewShipment, Shipment } from "@/db/schema";
+import { events, shipment } from "@/db/schema";
 import { FEDEX_CLIENT_ID, FEDEX_CLIENT_SECRET } from "@/env";
-import type { 
-  FedExTrackingResponse, 
-  ShipmentInfo, 
-  ShipmentEvent 
-} from "./types";
+import type { FedExTrackingResponse } from "./types";
 
 interface FedExToken {
   access_token: string;
@@ -57,7 +57,29 @@ export class ShipmentManager {
     return token.access_token;
   }
 
-  async getTrackingInfo(trackingNumber: string): Promise<ShipmentInfo> {
+  async getTrackingInfo(trackingNumber: string): Promise<Shipment | null> {
+    // Try to get from database first
+    const dbShipment = await db
+      .select()
+      .from(shipment)
+      .where(eq(shipment.trackingId, trackingNumber))
+      .limit(1);
+
+    if (dbShipment.length > 0) {
+      return dbShipment[0];
+    }
+
+    // If not in DB, fetch from API and store
+    const fedexData = await this.fetchFromFedEx(trackingNumber);
+    await this.storeFedExData(fedexData, trackingNumber);
+
+    // Return from database after storing
+    return this.getTrackingInfo(trackingNumber);
+  }
+
+  private async fetchFromFedEx(
+    trackingNumber: string,
+  ): Promise<FedExTrackingResponse> {
     const accessToken = await this.getAccessToken();
 
     const response = await fetch(this.trackingEndpoint, {
@@ -84,78 +106,111 @@ export class ShipmentManager {
       );
     }
 
-    const data: FedExTrackingResponse = await response.json();
-    return this.transformToShipmentInfo(data, trackingNumber);
+    return response.json();
   }
 
-  private transformToShipmentInfo(response: FedExTrackingResponse, trackingNumber: string): ShipmentInfo {
-    const completeResult = response.output.completeTrackResults[0];
-    const trackResult = completeResult?.trackResults[0];
+  async trackShipments(trackingNumbers: string[]): Promise<Shipment[]> {
+    const results: Shipment[] = [];
 
-    if (!trackResult) {
-      throw new Error(`No tracking information found for ${trackingNumber}`);
+    for (const trackingNumber of trackingNumbers) {
+      try {
+        // Fetch from FedEx and store in DB
+        const fedexData = await this.fetchFromFedEx(trackingNumber);
+        await this.storeFedExData(fedexData, trackingNumber);
+
+        // Get the standardized result from DB
+        const shipmentInfo = await this.getTrackingInfo(trackingNumber);
+        if (shipmentInfo) results.push(shipmentInfo);
+      } catch (error) {
+        console.error(`Failed to track shipment ${trackingNumber}:`, error);
+      }
     }
 
-    // Transform scan events
-    const events: ShipmentEvent[] = trackResult.scanEvents?.map(event => ({
-      date: event.date,
-      eventType: event.eventType,
-      description: event.eventDescription,
-      location: `${event.scanLocation.city}, ${event.scanLocation.stateOrProvinceCode}`,
-      locationCode: event.locationId,
-      derivedStatus: event.derivedStatus,
-    })) || [];
+    return results;
+  }
 
-    // Extract dates
-    const dates: ShipmentInfo['dates'] = {};
-    trackResult.dateAndTimes?.forEach(dateTime => {
-      switch (dateTime.type) {
-        case "SHIP":
-          dates.shipped = dateTime.dateTime;
-          break;
-        case "ACTUAL_PICKUP":
-          dates.actualPickup = dateTime.dateTime;
-          break;
-        case "ACTUAL_DELIVERY":
-          dates.actualDelivery = dateTime.dateTime;
-          break;
-        case "ESTIMATED_DELIVERY":
-          dates.estimatedDelivery = dateTime.dateTime;
-          break;
+  async getTrackedShipments(): Promise<Shipment[]> {
+    return db.select().from(shipment);
+  }
+
+  async syncShipments(): Promise<{ updated: number; errors: string[] }> {
+    const dbShipments = await db.select().from(shipment);
+    let updated = 0;
+    const errors: string[] = [];
+
+    for (const dbShipment of dbShipments) {
+      try {
+        // Fetch fresh data from FedEx
+        const fedexData = await this.fetchFromFedEx(dbShipment.trackingId);
+        await this.storeFedExData(fedexData, dbShipment.trackingId);
+        updated++;
+      } catch (error) {
+        const errorMsg = `Failed to sync ${dbShipment.trackingId}: ${error instanceof Error ? error.message : "Unknown error"}`;
+        console.error(errorMsg);
+        errors.push(errorMsg);
       }
-    });
+    }
 
-    const isDelivered = trackResult.latestStatusDetail?.code === "DL" || 
-                       trackResult.latestStatusDetail?.derivedCode === "DL";
+    return { updated, errors };
+  }
 
-    return {
-      trackingNumber: trackResult.trackingNumberInfo.trackingNumber,
-      status: trackResult.latestStatusDetail?.code || "UNKNOWN",
-      statusDescription: trackResult.latestStatusDetail?.description || "Unknown status",
-      origin: {
-        city: trackResult.originLocation?.locationContactAndAddress?.address.city || 
-              trackResult.shipperInformation?.address.city || "Unknown",
-        state: trackResult.originLocation?.locationContactAndAddress?.address.stateOrProvinceCode || 
-               trackResult.shipperInformation?.address.stateOrProvinceCode || "Unknown",
-        country: trackResult.originLocation?.locationContactAndAddress?.address.countryCode || 
-                 trackResult.shipperInformation?.address.countryCode || "Unknown",
-      },
-      destination: {
-        city: trackResult.destinationLocation?.locationContactAndAddress?.address.city || 
-              trackResult.recipientInformation?.address.city || "Unknown",
-        state: trackResult.destinationLocation?.locationContactAndAddress?.address.stateOrProvinceCode || 
-               trackResult.recipientInformation?.address.stateOrProvinceCode || "Unknown",
-        country: trackResult.destinationLocation?.locationContactAndAddress?.address.countryCode || 
-                 trackResult.recipientInformation?.address.countryCode || "Unknown",
-      },
-      service: {
-        type: trackResult.serviceDetail?.type || "UNKNOWN",
-        description: trackResult.serviceDetail?.description || "Unknown service",
-      },
-      dates,
-      events,
-      isDelivered,
-      carrierCode: trackResult.trackingNumberInfo.carrierCode,
+  private async storeFedExData(
+    fedexData: FedExTrackingResponse,
+    trackingNumber: string,
+  ): Promise<void> {
+    const now = Math.floor(Date.now() / 1000);
+    const trackResult =
+      fedexData.output.completeTrackResults[0]?.trackResults[0];
+
+    if (!trackResult) return;
+
+    // Store shipment - minimal transformation, store JSON addresses directly
+    const shipmentData: NewShipment = {
+      trackingId: trackingNumber,
+      originAddress: trackResult.shipperInformation?.address || null,
+      destinationAddress: trackResult.recipientInformation?.address || null,
+      currentStatus: trackResult.latestStatusDetail?.description || "Unknown",
+      serviceType: trackResult.serviceDetail?.type || null,
+      carrierCode: trackResult.trackingNumberInfo.carrierCode || "FDXE",
+      isDelivered: trackResult.latestStatusDetail?.code === "DL",
+      createdAt: now,
+      updatedAt: now,
     };
+
+    await db
+      .insert(shipment)
+      .values(shipmentData)
+      .onConflictDoUpdate({
+        target: shipment.trackingId,
+        set: {
+          currentStatus: shipmentData.currentStatus,
+          serviceType: shipmentData.serviceType,
+          isDelivered: shipmentData.isDelivered,
+          updatedAt: now,
+        },
+      });
+
+    // Store events
+    for (const scanEvent of trackResult.scanEvents || []) {
+      const eventData: NewEvent = {
+        trackingId: trackingNumber,
+        eventType: "tracking",
+        source: "fedex",
+        statusCode: scanEvent.eventType,
+        title: scanEvent.eventDescription,
+        description: scanEvent.eventDescription,
+        location: `${scanEvent.scanLocation.city}, ${scanEvent.scanLocation.stateOrProvinceCode}`,
+        latitude: scanEvent.scanLocation.latitude || null,
+        longitude: scanEvent.scanLocation.longitude || null,
+        occurredAt: Math.floor(new Date(scanEvent.date).getTime() / 1000),
+        createdAt: now,
+      };
+
+      try {
+        await db.insert(events).values(eventData);
+      } catch (_error) {
+        // Ignore duplicates
+      }
+    }
   }
 }

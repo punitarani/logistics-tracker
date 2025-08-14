@@ -9,7 +9,6 @@ import { shipment } from "./shipments";
 
 export const eventTypes = ["tracking", "excursion"] as const;
 export const eventSources = ["fedex", "sensor", "system"] as const;
-export const statusCodes = ["DLV", "TEMP_HIGH"] as const;
 
 export const events = sqliteTable(
   "events",
@@ -20,7 +19,7 @@ export const events = sqliteTable(
       .references(() => shipment.trackingId),
     eventType: text("event_type").$type<(typeof eventTypes)[number]>(),
     source: text("source").$type<(typeof eventSources)[number]>(),
-    statusCode: text("status_code").$type<(typeof statusCodes)[number]>(),
+    statusCode: text("status_code"),
     title: text("title"),
     description: text("description"),
     location: text("location"),

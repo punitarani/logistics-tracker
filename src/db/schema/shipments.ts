@@ -10,15 +10,19 @@ export const shipment = sqliteTable(
   "shipment",
   {
     trackingId: text("tracking_id").primaryKey(),
-    origin: text("origin"),
-    destination: text("destination"),
+    originAddress: text("origin_address", { mode: "json" }),
+    destinationAddress: text("destination_address", { mode: "json" }),
     currentStatus: text("current_status"),
+    serviceType: text("service_type"),
+    carrierCode: text("carrier_code"),
+    isDelivered: integer("is_delivered", { mode: "boolean" }),
     createdAt: integer("created_at"),
     updatedAt: integer("updated_at"),
   },
   (table) => [
     index("shipment_updated_at_idx").on(table.updatedAt),
     index("shipment_status_idx").on(table.currentStatus),
+    index("shipment_delivered_idx").on(table.isDelivered),
   ],
 );
 

@@ -57,15 +57,19 @@ CREATE INDEX `sensor_shipments_tracking_idx` ON `sensor_shipments` (`tracking_id
 CREATE UNIQUE INDEX `sensor_shipments_unique` ON `sensor_shipments` (`sensor_id`,`tracking_id`);--> statement-breakpoint
 CREATE TABLE `shipment` (
 	`tracking_id` text PRIMARY KEY NOT NULL,
-	`origin` text,
-	`destination` text,
+	`origin_address` text,
+	`destination_address` text,
 	`current_status` text,
+	`service_type` text,
+	`carrier_code` text,
+	`is_delivered` integer,
 	`created_at` integer,
 	`updated_at` integer
 );
 --> statement-breakpoint
 CREATE INDEX `shipment_updated_at_idx` ON `shipment` (`updated_at`);--> statement-breakpoint
 CREATE INDEX `shipment_status_idx` ON `shipment` (`current_status`);--> statement-breakpoint
+CREATE INDEX `shipment_delivered_idx` ON `shipment` (`is_delivered`);--> statement-breakpoint
 CREATE TABLE `shipment_configs` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`tracking_id` text NOT NULL,
